@@ -168,6 +168,7 @@ class AccountDeletion {
     'balanceAnchors',
     'accounts',
     'categories',
+    'plans',
   ];
 
   /// The profile photo (the only document under private/).
@@ -222,6 +223,7 @@ class AccountDeletion {
     'balanceAnchors' => 'balance history',
     'accounts' => 'accounts',
     'categories' => 'your categories',
+    'plans' => 'your Make it last plan',
     _ => c,
   };
 }

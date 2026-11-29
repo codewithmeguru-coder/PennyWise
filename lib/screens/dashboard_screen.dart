@@ -11,6 +11,8 @@ import '../sms/sms_import_service.dart';
 import '../widgets/account_cards.dart';
 import '../models/transaction_model.dart';
 import '../privacy/savings_privacy.dart';
+import '../runway/runway_controller.dart';
+import '../widgets/runway_card.dart';
 import '../services/auth_service.dart';
 import '../services/avatar_store.dart';
 import '../theme/app_theme.dart';
@@ -46,6 +48,8 @@ class DashboardScreen extends StatelessWidget {
     this.onOpenTrends,
     this.user,
     this.avatar,
+    this.runway,
+    this.onOpenRunway,
   });
 
   final TransactionStore store;
@@ -93,6 +97,12 @@ class DashboardScreen extends StatelessWidget {
 
   /// [user]'s own uploaded photo.
   final AvatarStore? avatar;
+
+  /// "Make it last": shows the daily safe-to-spend card.
+  final RunwayController? runway;
+
+  /// Opens the plan to start, change or stop it.
+  final VoidCallback? onOpenRunway;
 
   /// Called when the user taps a transaction (opens the edit form).
   final ValueChanged<TransactionModel> onTransactionTap;
@@ -251,6 +261,13 @@ class DashboardScreen extends StatelessWidget {
                       );
                     },
                   ),
+                  if (runway case final r?) ...[
+                    const SizedBox(height: 12),
+                    RunwayCard(
+                      controller: r,
+                      onOpenPlan: onOpenRunway ?? () {},
+                    ),
+                  ],
                   if (budgetRepository != null && month != null) ...[
                     const SizedBox(height: 12),
                     MonthlyOverviewCard(

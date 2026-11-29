@@ -17,6 +17,8 @@ rules_version = '2';
 //   users/{uid}/balanceAnchors/{id}  history of each account's starting
 //                                    balance; never edited or deleted,
 //                                    only marked undone
+//   users/{uid}/plans/current        the "Make it last" plan: picked
+//                                    income ids and its end day
 //
 // Anything not matched below is denied.
 service cloud.firestore {
@@ -505,6 +507,30 @@ service cloud.firestore {
           && isValidCategoryBudget(request.resource.data, budgetId)
           && stampedNow('updatedAt')
           && claimsEdit(userId, 'categoryBudgets/' + budgetId);
+      }
+
+      // ---- users/{uid}/plans/current ---------------------------------------
+
+      // "Make it last": which incomes the money comes from (transaction ids,
+      // 1 to 30) and the last day it must last until ("YYYY-MM-DD"). One
+      // plan at a time, so the only document is "current". Amounts are never
+      // stored here: the app works them out from the transactions.
+      function isValidPlan(data) {
+        return data.keys().hasAll(['incomeIds', 'endDay', 'updatedAt'])
+          && data.keys().hasOnly(['incomeIds', 'endDay', 'updatedAt'])
+          && data.incomeIds is list
+          && data.incomeIds.size() >= 1 && data.incomeIds.size() <= 30
+          && data.endDay is string
+          && data.endDay.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+      }
+
+      match /plans/{planId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && planId == 'current'
+          && isValidPlan(request.resource.data)
+          && stampedNow('updatedAt')
+          && claimsEdit(userId, 'plans/current');
       }
 
       // ---- users/{uid}/categories/{categoryId} -----------------------------

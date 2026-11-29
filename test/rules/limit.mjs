@@ -14,7 +14,7 @@ export function gatedPath(path) {
 // Updates of these claim an edit ...
 const EDITED = /^users\/([^/]+)\/(transactions|categoryRules|accounts|categories)\/([^/]+)$/;
 // ... and so does every save of these (create or update).
-const SAVED = /^users\/([^/]+)\/(budgets|categoryBudgets|private)\/([^/]+)$/;
+const SAVED = /^users\/([^/]+)\/(budgets|categoryBudgets|plans|private)\/([^/]+)$/;
 const PROFILE = /^users\/([^/]+)$/;
 
 /**

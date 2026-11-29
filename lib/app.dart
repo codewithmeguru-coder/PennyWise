@@ -7,6 +7,8 @@ import 'data/budget_repository.dart';
 import 'data/category_budget_repository.dart';
 import 'data/category_repository.dart';
 import 'data/transaction_repository.dart';
+import 'runway/runway_reminders.dart';
+import 'runway/runway_repository.dart';
 import 'screens/auth_gate.dart';
 import 'security/app_lock_controller.dart';
 import 'security/app_lock_gate.dart';
@@ -33,6 +35,8 @@ class PennyWiseApp extends StatefulWidget {
     this.accountsForUser,
     this.smsGateway,
     this.smsSettingsForUser,
+    this.runwayForUser,
+    this.runwayRemindersForUser,
     this.appLock,
     this.appearance,
     this.savingsPrivacy,
@@ -77,6 +81,13 @@ class PennyWiseApp extends StatefulWidget {
 
   /// Same, for the detection settings. Defaults to [SharedPrefsSmsSettings].
   final SmsSettings Function(String uid)? smsSettingsForUser;
+
+  /// Same, for the "Make it last" plan. Defaults to
+  /// [FirestoreRunwayRepository].
+  final RunwayRepository Function(String uid)? runwayForUser;
+
+  /// Same, for its phone reminders. Defaults to [LocalRunwayReminders].
+  final RunwayReminders Function(String uid)? runwayRemindersForUser;
 
   /// Optional App Lock, so tests can use in-memory storage. Defaults to one
   /// backed by secure storage and the device's biometrics.
@@ -172,6 +183,10 @@ class _PennyWiseAppState extends State<PennyWiseApp> {
         smsGateway: widget.smsGateway ?? AndroidSmsGateway(),
         smsSettingsForUser: widget.smsSettingsForUser ??
             (uid) => SharedPrefsSmsSettings(uid: uid),
+        runwayForUser: widget.runwayForUser ??
+            (uid) => FirestoreRunwayRepository(uid: uid),
+        runwayRemindersForUser: widget.runwayRemindersForUser ??
+            (uid) => LocalRunwayReminders(uid: uid),
       ),
     );
   }

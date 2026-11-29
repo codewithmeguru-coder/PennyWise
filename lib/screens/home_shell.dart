@@ -23,6 +23,8 @@ import '../services/account_deletion.dart';
 import '../services/avatar_store.dart';
 import '../services/photo_picker.dart';
 import '../maintenance/internal_transfer_fix.dart';
+import '../runway/runway_controller.dart';
+import 'runway_plan_screen.dart';
 import '../maintenance/sim_backfill.dart';
 import '../maintenance/ziidi_fix.dart';
 import '../sms/fuliza_import.dart';
@@ -62,6 +64,7 @@ class HomeShell extends StatefulWidget {
     this.simBackfill,
     this.accountDeletion,
     this.anchorKeeper,
+    this.runway,
     required this.user,
     required this.onSignOut,
     this.avatar,
@@ -110,6 +113,9 @@ class HomeShell extends StatefulWidget {
 
   /// Changes starting balances with an audit trail and Undo.
   final AnchorKeeper? anchorKeeper;
+
+  /// "Make it last" plan; null hides its card on Home.
+  final RunwayController? runway;
   final AppUser user;
 
   /// Signs the user out; [AuthGate] then shows the login screen.
@@ -246,6 +252,15 @@ class _HomeShellState extends State<HomeShell> {
   void _openTrends() {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => TrendsScreen(store: widget.store, month: _month),
+    ));
+  }
+
+  /// "Make it last": start, change or stop the plan.
+  void _openRunwayPlan() {
+    final runway = widget.runway;
+    if (runway == null) return;
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => RunwayPlanScreen(controller: runway, store: widget.store),
     ));
   }
 
@@ -677,6 +692,8 @@ class _HomeShellState extends State<HomeShell> {
         onOpenTrends: _openTrends,
         user: widget.user,
         avatar: widget.avatar,
+        runway: widget.runway,
+        onOpenRunway: _openRunwayPlan,
       ),
       TransactionsScreen(
         store: widget.store,
