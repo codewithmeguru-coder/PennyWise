@@ -14,6 +14,7 @@ import 'fake_budget_repository.dart';
 import 'fake_category_budget_repository.dart';
 import 'fake_avatar.dart';
 import 'fake_category_repository.dart';
+import 'fake_runway.dart';
 import 'fake_sms.dart';
 import 'fake_transaction_repository.dart';
 
@@ -57,6 +58,9 @@ Future<FakeTransactionRepository> pumpApp(
       categoryRulesForUser: (_) =>
           categoryRules ?? FakeCategoryRuleRepository(),
       accountsForUser: (_) => accounts ?? FakeAccountRepository(),
+      // No plan, and reminders only recorded (no phone notifications).
+      runwayForUser: (_) => FakeRunwayRepository(),
+      runwayRemindersForUser: (_) => FakeRunwayReminders(),
       // App Lock off, in memory (no secure storage or biometrics in tests).
       appLock: appLock ?? testAppLock(),
       // Light / Dark / System kept in memory, not on the device.

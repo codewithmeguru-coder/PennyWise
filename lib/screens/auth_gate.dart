@@ -16,6 +16,9 @@ import '../security/app_lock_gate.dart';
 import '../services/avatar_store.dart';
 import '../services/photo_picker.dart';
 import '../maintenance/internal_transfer_fix.dart';
+import '../runway/runway_controller.dart';
+import '../runway/runway_reminders.dart';
+import '../runway/runway_repository.dart';
 import '../maintenance/sim_backfill.dart';
 import '../maintenance/ziidi_fix.dart';
 import '../sms/fuliza_import.dart';
@@ -45,6 +48,8 @@ class AuthGate extends StatefulWidget {
     required this.accountsForUser,
     required this.smsGateway,
     required this.smsSettingsForUser,
+    required this.runwayForUser,
+    required this.runwayRemindersForUser,
   });
 
   final AuthService authService;
@@ -58,6 +63,8 @@ class AuthGate extends StatefulWidget {
   final AccountRepository Function(String uid) accountsForUser;
   final SmsGateway smsGateway;
   final SmsSettings Function(String uid) smsSettingsForUser;
+  final RunwayRepository Function(String uid) runwayForUser;
+  final RunwayReminders Function(String uid) runwayRemindersForUser;
 
   @override
   State<AuthGate> createState() => _AuthGateState();
@@ -97,6 +104,8 @@ class _AuthGateState extends State<AuthGate> {
           accounts: widget.accountsForUser(user.uid),
           smsGateway: widget.smsGateway,
           smsSettings: widget.smsSettingsForUser(user.uid),
+          runway: widget.runwayForUser(user.uid),
+          runwayReminders: widget.runwayRemindersForUser(user.uid),
           onSignOut: authService.signOut,
           auth: authService,
         );
@@ -122,6 +131,8 @@ class _SignedInScope extends StatefulWidget {
     required this.accounts,
     required this.smsGateway,
     required this.smsSettings,
+    required this.runway,
+    required this.runwayReminders,
     required this.onSignOut,
     required this.auth,
   });
@@ -137,6 +148,8 @@ class _SignedInScope extends StatefulWidget {
   final AccountRepository accounts;
   final SmsGateway smsGateway;
   final SmsSettings smsSettings;
+  final RunwayRepository runway;
+  final RunwayReminders runwayReminders;
   final Future<void> Function() onSignOut;
 
   /// For Settings › Delete account (confirming it's the owner first).
@@ -176,6 +189,13 @@ class _SignedInScopeState extends State<_SignedInScope>
     rates: OnlineExchangeRates(),
   );
   late final AnchorKeeper _anchors = AnchorKeeper(_accounts);
+
+  /// "Make it last": the plan, its daily amount and its reminders.
+  late final RunwayController _runway = RunwayController(
+    repository: widget.runway,
+    store: _store,
+    reminders: widget.runwayReminders,
+  );
   late final ZiidiFixer _ziidi = ZiidiFixer(
     repository: FirestoreZiidiFixRepository(uid: widget.user.uid),
     store: SharedPrefsZiidiFixStore(uid: widget.user.uid),
@@ -268,6 +288,7 @@ class _SignedInScopeState extends State<_SignedInScope>
     _categories.dispose(); // clears them, so the next user never sees them
     _avatar.dispose(); // the next user never sees this photo
     _accounts.dispose();
+    _runway.dispose(); // also removes this user's reminders
     _store.dispose();
     // The session ended (sign-out, or the account was disabled elsewhere).
     // Close any form or dialog still open on top of the home screen so it
@@ -301,6 +322,7 @@ class _SignedInScopeState extends State<_SignedInScope>
       user: widget.user,
       onSignOut: widget.onSignOut,
       accountDeletion: _deletion,
+      runway: _runway,
     );
   }
 }
