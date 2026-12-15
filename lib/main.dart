@@ -4,10 +4,12 @@ import 'package:flutter/material.dart';
 import 'app.dart';
 import 'firebase_options.dart';
 import 'security/app_check_setup.dart';
+import 'utils/error_log.dart';
 import 'utils/orientation.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ErrorLog.start();
 
   // Portrait for this app only; the phone's auto-rotate is left alone.
   await lockAppToPortrait();

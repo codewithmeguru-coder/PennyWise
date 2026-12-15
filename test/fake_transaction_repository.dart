@@ -67,6 +67,24 @@ class FakeTransactionRepository implements TransactionRepository {
     return true;
   }
 
+  /// Ids the user has edited, which [convertDetected] leaves alone.
+  final edited = <String>{};
+
+  @override
+  Future<ConvertResult> convertDetected(
+    String id,
+    TransactionModel? Function(TransactionModel saved) change,
+  ) async {
+    _maybeFail();
+    final saved = _items[id];
+    if (saved == null) return ConvertResult.missing;
+    final next = edited.contains(id) ? null : change(saved);
+    if (next == null) return ConvertResult.leftAlone;
+    _items[id] = next.withId(id);
+    _emit();
+    return ConvertResult.converted;
+  }
+
   @override
   Future<void> update(TransactionModel t) async {
     _maybeFail();

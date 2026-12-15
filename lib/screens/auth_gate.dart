@@ -185,6 +185,8 @@ class _SignedInScopeState extends State<_SignedInScope>
     // A top-up into Equity whose M-Pesa side is already saved isn't
     // added a second time.
     isSaved: (id) => _store.transactions.any((t) => t.id == id),
+    // ...its M-Pesa side becomes a move into Equity instead.
+    convert: _store.convertDetected,
     // USD card payments: that day's market rate, marked as estimated.
     rates: OnlineExchangeRates(),
   );

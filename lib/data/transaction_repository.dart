@@ -5,6 +5,19 @@ import '../models/transaction_model.dart';
 import 'data_exception.dart';
 import 'write_limit.dart';
 
+/// What [TransactionRepository.convertDetected] did.
+enum ConvertResult {
+  /// No record has that id.
+  missing,
+
+  /// The record was changed.
+  converted,
+
+  /// There is a record, but it was left exactly as it is: the user edited
+  /// it, it isn't recent, or it isn't the kind expected.
+  leftAlone,
+}
+
 /// Create / read / update / delete for one user's transactions.
 abstract class TransactionRepository {
   /// All of the user's transactions, newest first. Emits again on every
@@ -23,6 +36,21 @@ abstract class TransactionRepository {
   /// twice therefore can never create two transactions.
   Future<bool> addDetected(TransactionModel transaction,
       {required String dedupeKey});
+
+  /// Corrects a record the SMS import itself has just saved, once a second
+  /// message shows what it really was (a payment that turns out to be a
+  /// move into the user's own bank account).
+  ///
+  /// [change] gets the record as the server holds it now and returns the
+  /// corrected one, or null to leave it. Only a record saved from an SMS in
+  /// the last [convertWindow] and never edited is ever changed; older ones
+  /// go through Settings › Fix moves, with its preview.
+  Future<ConvertResult> convertDetected(
+    String id,
+    TransactionModel? Function(TransactionModel saved) change,
+  );
+
+  static const convertWindow = Duration(days: 2);
 
   Future<void> update(TransactionModel transaction);
 
@@ -103,6 +131,55 @@ class FirestoreTransactionRepository implements TransactionRepository {
   }
 
   @override
+  Future<ConvertResult> convertDetected(
+    String id,
+    TransactionModel? Function(TransactionModel saved) change,
+  ) async {
+    final doc = _collection.doc(id);
+    try {
+      return await _collection.firestore.runTransaction((tx) async {
+        final snap = await tx.get(doc); // from the server, never the cache
+        final data = snap.data();
+        if (data == null) return ConvertResult.missing;
+        final created = data['createdAt'] as Timestamp?;
+        final saved = _fromDoc(snap);
+        if (saved == null ||
+            !saved.isDetected ||
+            created == null ||
+            created != data['updatedAt'] ||
+            data['reclassifiedFrom'] != null ||
+            DateTime.now().difference(created.toDate()) >
+                TransactionRepository.convertWindow) {
+          return ConvertResult.leftAlone;
+        }
+        final next = change(saved);
+        if (next == null) return ConvertResult.leftAlone;
+        await WriteLimit.claimEdit(
+          tx,
+          WriteLimit.editCounterOf(_collection),
+          'transactions/${doc.id}',
+        );
+        final fields = _fields(next);
+        tx.update(doc, {
+          ...fields,
+          for (final field in _optionalFields)
+            if (!fields.containsKey(field)) field: FieldValue.delete(),
+          // What the record was before, as Fix moves keeps it.
+          'reclassifiedFrom': {
+            'type': saved.type.wireName,
+            'category': saved.categoryId,
+            'at': FieldValue.serverTimestamp(),
+          },
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        return ConvertResult.converted;
+      });
+    } catch (e) {
+      throw DataException.from(e);
+    }
+  }
+
+  @override
   Future<void> update(TransactionModel transaction) {
     final fields = _fields(transaction);
     final doc = _collection.doc(transaction.id);
@@ -165,9 +242,9 @@ class FirestoreTransactionRepository implements TransactionRepository {
 
   /// Parses a document, or returns null (and skips it) if it's malformed.
   static TransactionModel? _fromDoc(
-      QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+      DocumentSnapshot<Map<String, dynamic>> doc) {
     try {
-      final data = doc.data();
+      final data = doc.data()!;
       final type = TransactionType.fromWire(data['type'] as String?);
       if (type == null) {
         // Written by a newer version of the app; skip rather than misread.

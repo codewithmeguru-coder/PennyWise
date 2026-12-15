@@ -6,6 +6,8 @@ import '../accounts/account_repository.dart';
 import '../accounts/money_account.dart';
 import '../categorization/category_rule.dart';
 import '../data/data_exception.dart';
+import '../data/transaction_repository.dart' show ConvertResult;
+import '../models/ledger.dart';
 import '../models/transaction_category.dart';
 import '../models/transaction_model.dart';
 import '../services/exchange_rates.dart';
@@ -22,6 +24,13 @@ import 'sms_transaction.dart';
 typedef SaveDetected = Future<bool> Function(
   TransactionModel transaction,
   String dedupeKey,
+);
+
+/// Corrects a record this import has just saved. In the app this is
+/// `TransactionStore.convertDetected`.
+typedef ConvertDetected = Future<ConvertResult> Function(
+  String id,
+  TransactionModel? Function(TransactionModel saved) change,
 );
 
 /// Automatic transaction detection for the signed-in user.
@@ -44,6 +53,7 @@ class SmsImportService extends ChangeNotifier {
     this._rules = _noRules,
     this._accounts = _noAccounts,
     this._isSaved = _neverSaved,
+    this._convert = _nothingToConvert,
     this._rates,
   });
 
@@ -56,6 +66,16 @@ class SmsImportService extends ChangeNotifier {
   /// Whether a transaction with this id is already saved (e.g. the M-Pesa
   /// record of a top-up into Equity).
   final bool Function(String id) _isSaved;
+
+  /// Looks a saved record up on the server and corrects it. [_isSaved] only
+  /// knows what the screen has received so far, which misses a record saved
+  /// a moment ago, so it can't decide this on its own.
+  final ConvertDetected _convert;
+
+  static Future<ConvertResult> _nothingToConvert(
+    String id,
+    TransactionModel? Function(TransactionModel saved) change,
+  ) async => ConvertResult.missing;
 
   static AccountResolver? _noAccounts() => null;
 
@@ -261,10 +281,26 @@ class SmsImportService extends ChangeNotifier {
         );
       }
       // Money the user moved in from their own M-Pesa / Airtel: that side
-      // is already saved under the same code, so a second record would
-      // count it twice. Settings › Fix moves between your accounts turns it into a
-      // move between the two accounts, after a preview.
+      // is already saved under the same code, as a payment. It becomes a
+      // move into Equity; a second record would count the money twice.
+      // One the user edited, or an older one, is left for Settings › Fix
+      // moves between your accounts, which shows a preview first.
       final via = parsed.viaMobileMoney;
+      if (via != null) {
+        for (final wallet in const ['mpesa', 'airtel']) {
+          final result = await _convert(
+            '${wallet}_$via',
+            (paid) => moveIntoBank(paid: paid, received: transaction),
+          );
+          if (result == ConvertResult.missing) continue;
+          if (result == ConvertResult.converted) {
+            await _settings.addHandledKey(key);
+          } else {
+            await _recordSkipped(SkipReason.bankTopUp, key);
+          }
+          return null;
+        }
+      }
       if (via != null &&
           (_isSaved('mpesa_$via') || _isSaved('airtel_$via'))) {
         await _recordSkipped(SkipReason.bankTopUp, key);
@@ -292,6 +328,20 @@ class SmsImportService extends ChangeNotifier {
       );
       return null;
     }
+    // The same move with its messages the other way round: Equity's side was
+    // saved first, as income. That record becomes the move.
+    if (parsed.source != TransactionSource.equity &&
+        transaction.type == TransactionType.expense &&
+        (parsed.counterparty ?? '').toUpperCase().contains('EQUITY')) {
+      final result = await _convert(
+        '${TransactionSource.equity.name}_${parsed.reference}',
+        (received) => moveIntoBank(paid: transaction, received: received),
+      );
+      if (result == ConvertResult.converted) {
+        await _settings.addHandledKey(key);
+        return null;
+      }
+    }
     // Second check, in Firestore: the repository only creates the document
     // if no document with this key exists (e.g. imported on another phone).
     final added = await _save(transaction, key);
@@ -301,6 +351,44 @@ class SmsImportService extends ChangeNotifier {
     final saved = transaction.withId(key);
     if (!_detected.isClosed) _detected.add(saved);
     return saved;
+  }
+
+  /// One move from the user's mobile money into their own bank account, from
+  /// its two sides: [paid], a payment, and [received], bank income under the
+  /// same code. Keeps the payment's charge, which is real spending. Null
+  /// unless both sides agree on the amount and both accounts are known.
+  @visibleForTesting
+  static TransactionModel? moveIntoBank({
+    required TransactionModel paid,
+    required TransactionModel received,
+  }) {
+    if (paid.type != TransactionType.expense ||
+        received.type != TransactionType.income ||
+        paid.reference == null ||
+        paid.reference != received.reference ||
+        Ledger.toCents(paid.amount) != Ledger.toCents(received.amount) ||
+        paid.accountId == null ||
+        received.accountId == null) {
+      return null;
+    }
+    return TransactionModel(
+      id: paid.id,
+      description: paid.description,
+      amount: paid.amount,
+      type: TransactionType.transfer,
+      categoryId: DefaultCategories.fixedCategoryFor(TransactionType.transfer),
+      date: paid.date,
+      note: paid.note,
+      source: paid.source,
+      reference: paid.reference,
+      smsText: paid.smsText,
+      account: paid.account,
+      toAccount: Account.bank,
+      fee: paid.fee,
+      accountId: paid.accountId,
+      toAccountId: received.accountId,
+      simSlot: paid.simSlot,
+    );
   }
 
   Future<void> _recordSkipped(SkipReason reason, String key) async {
