@@ -277,7 +277,15 @@ class _Ended extends StatelessWidget {
         const SizedBox(height: 12),
         Row(
           children: [
-            FilledButton(onPressed: onNew, child: const Text('New plan')),
+            // The app's filled buttons take all the width they can get, so in
+            // a Row one must be told how much that is: without Expanded it
+            // asked for endless width and broke the whole Home page.
+            Expanded(
+              child: FilledButton(
+                onPressed: onNew,
+                child: const Text('New plan'),
+              ),
+            ),
             const SizedBox(width: 8),
             TextButton(onPressed: onClose, child: const Text('Close')),
           ],
