@@ -38,6 +38,7 @@ Future<FakeTransactionRepository> pumpApp(
   FakeAccountRepository? accounts,
   AppearanceController? appearance,
   SavingsPrivacyController? savingsPrivacy,
+  FakeRunwayRepository? runway,
 }) async {
   final repo = repository ?? FakeTransactionRepository(testTransactions());
   final budgetRepo = budgets ?? FakeBudgetRepository();
@@ -58,8 +59,8 @@ Future<FakeTransactionRepository> pumpApp(
       categoryRulesForUser: (_) =>
           categoryRules ?? FakeCategoryRuleRepository(),
       accountsForUser: (_) => accounts ?? FakeAccountRepository(),
-      // No plan, and reminders only recorded (no phone notifications).
-      runwayForUser: (_) => FakeRunwayRepository(),
+      // No plan unless given, and reminders only recorded (no phone notifications).
+      runwayForUser: (_) => runway ?? FakeRunwayRepository(),
       runwayRemindersForUser: (_) => FakeRunwayReminders(),
       // App Lock off, in memory (no secure storage or biometrics in tests).
       appLock: appLock ?? testAppLock(),
