@@ -484,6 +484,7 @@ class MoveFix {
     void skip(String why) => skipped[why] = (skipped[why] ?? 0) + 1;
     final changes = <MoveChange>[], blocked = <MoveChange>[];
     final cash = accounts.firstOf(AccountKind.cash, includeHidden: true);
+    final storedIds = {for (final t in _transactions()) t.id};
     bool same(double a, double b) => Ledger.toCents(a) == Ledger.toCents(b);
     double? feeFor(MoveRecord r, SmsTransaction m) =>
         r.fee == null && (m.fee ?? 0) > 0 ? m.fee : null;
@@ -542,6 +543,12 @@ class MoveFix {
         }
         if (!same(b.amount, r.amount)) {
           skip('Amounts differ from the messages');
+          continue;
+        }
+        // Equity's side was saved too, as income: making this one a move
+        // as well would put the money into Equity twice.
+        if (storedIds.contains('equity_${r.reference}')) {
+          skip('Also saved as Equity income: delete that one first');
           continue;
         }
         final wallet = accounts.forSim(from, AccountKind.mobileMoney);

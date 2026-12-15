@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pennywise/accounts/account_repository.dart';
 import 'package:pennywise/accounts/money_account.dart';
+import 'package:pennywise/data/data_exception.dart';
+import 'package:pennywise/models/ledger.dart';
 import 'package:pennywise/models/transaction_model.dart';
 import 'package:pennywise/screens/settings_screen.dart';
 import 'package:pennywise/sms/sms_gateway.dart';
@@ -10,6 +12,7 @@ import 'package:pennywise/sms/sms_transaction.dart';
 
 import 'fake_accounts.dart';
 import 'fake_sms.dart';
+import 'fake_transaction_repository.dart';
 
 // Equity Bank SMS: only the user's own account is read; Equity's receipts
 // for M-Pesa payments are ignored (M-Pesa already records them). Wording is
@@ -274,6 +277,113 @@ void main() {
       final t = await s.handle(sms(viaMpesaWithPhone));
       expect(saved, ['equity_UCC0000001']);
       expect([t!.type, t.accountId], [TransactionType.income, 'equity']);
+    });
+  });
+
+  // Savings -> M-Pesa -> Equity -> card payment, as it can happen
+  // (codes, names and numbers made up).
+  group('a subscription paid by way of M-Pesa and Equity', () {
+    const fromZiidi =
+        'ULE0000001 Confirmed.You have received Ksh5,000.00 from ZIIDI on '
+        '14/12/26 12:04 PM. New M-PESA balance is Ksh5,100.00.';
+    const toEquity =
+        'ULE0000002 Confirmed. Ksh4,000.00 sent to Equity Paybill Account for '
+        'account 0200000000001 on 14/12/26 at 12:06 PM New M-PESA balance is '
+        'Ksh1,075.00. Transaction cost, Ksh25.00.';
+    const intoEquity =
+        'Confirmed. KES. 4,000.00 from PAT OWNER received via M-Pesa Ref. '
+        'ULE0000002 on 14-12-2026 at 12:06. Thank you.';
+    const subscription =
+        'CONFIRMED. KES 3,500.50, Auth for card 4111..1111 at ANTHROPIC* '
+        'CLAUDE SUB on 2026-12-14 12:08:26 Ref:323456789012.';
+
+    late FakeTransactionRepository repo;
+    late FakeSmsSettings settings;
+    late SmsImportService service;
+
+    setUp(() async {
+      repo = FakeTransactionRepository();
+      settings = FakeSmsSettings()..enabled = true;
+      final acc = await accountsWith();
+      service = SmsImportService(
+        gateway: FakeSmsGateway(permissionGranted: true),
+        settings: settings,
+        save: (t, key) => repo.addDetected(t, dedupeKey: key),
+        accounts: () => acc,
+        // The screen hasn't received the M-Pesa record yet, which is what
+        // let the second record through.
+        isSaved: (_) => false,
+        convert: repo.convertDetected,
+      );
+      await service.start();
+    });
+    tearDown(() => service.dispose());
+
+    Future<void> read(String body, {bool equity = false}) => service.handle(
+      RawSms(
+        sender: equity ? 'Equity Bank' : 'MPESA',
+        body: body,
+        date: when,
+        simSlot: equity ? 0 : 1,
+      ),
+    );
+
+    void expectCountedOnce() {
+      final l = Ledger.of(repo.items);
+      expect(l.income, 0);
+      expect(l.spending, 3500.50 + 25); // the subscription and the charge
+      expect(l.balanceOfId('mpesa-sim2'), 5000 - 4000 - 25);
+      expect(l.balanceOfId('equity'), closeTo(4000 - 3500.50, 0.001));
+      expect(l.balanceOfId('ziidi-sim2'), -5000);
+      expect(repo.items, hasLength(3));
+    }
+
+    test('counts the subscription once', () async {
+      await read(fromZiidi);
+      await read(toEquity);
+      await read(intoEquity, equity: true);
+      await read(subscription, equity: true);
+      expectCountedOnce();
+      // Reading the messages again changes nothing.
+      await read(toEquity);
+      await read(intoEquity, equity: true);
+      expectCountedOnce();
+    });
+
+    test('also when Equity\'s message is read first', () async {
+      await read(fromZiidi);
+      await read(intoEquity, equity: true);
+      await read(toEquity);
+      await read(subscription, equity: true);
+      expectCountedOnce();
+    });
+
+    test('a payment the user edited is left as it is, and not doubled',
+        () async {
+      await read(toEquity);
+      repo.edited.add('mpesa_ULE0000002');
+      await read(intoEquity, equity: true);
+      expect(repo.items.single.type, TransactionType.expense);
+      expect(service.skipped[SkipReason.bankTopUp], 1);
+    });
+
+    test('different amounts are never joined', () async {
+      await read(toEquity);
+      await read(intoEquity.replaceFirst('4,000', '3,900'), equity: true);
+      expect(repo.items.single.type, TransactionType.expense);
+    });
+
+    test('offline while joining: nothing is marked done, so it is retried',
+        () async {
+      await read(toEquity);
+      repo.failWrites = 1;
+      await expectLater(
+        read(intoEquity, equity: true),
+        throwsA(isA<DataException>()),
+      );
+      expect(settings.handled, isNot(contains('equity_ULE0000002')));
+      await read(intoEquity, equity: true);
+      expect(repo.items.single.type, TransactionType.transfer);
     });
   });
 

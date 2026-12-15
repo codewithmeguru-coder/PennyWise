@@ -160,7 +160,10 @@ class _PennyWiseAppState extends State<PennyWiseApp> {
         child: AppLockGate(
           controller: _appLock,
           onForgotPin: _forgotPin,
-          child: child!,
+          // No Hero animations between screens. Flutter gives every pop-up
+          // message and Add button one, and a pop-up for a new SMS that
+          // appeared or closed while a screen was opening broke it.
+          child: HeroControllerScope.none(child: child!),
         ),
       ),
       home: AuthGate(

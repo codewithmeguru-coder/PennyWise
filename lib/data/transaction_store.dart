@@ -79,6 +79,12 @@ class TransactionStore extends ChangeNotifier {
           {required String dedupeKey}) =>
       _repository.addDetected(transaction, dedupeKey: dedupeKey);
 
+  /// See [TransactionRepository.convertDetected].
+  Future<ConvertResult> convertDetected(
+    String id,
+    TransactionModel? Function(TransactionModel saved) change,
+  ) => _repository.convertDetected(id, change);
+
   Future<void> delete(String id) => _repository.delete(id);
 
   /// Undo for a delete: puts [transaction] back under its own id, with all

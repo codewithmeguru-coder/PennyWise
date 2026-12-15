@@ -675,6 +675,24 @@ void main() {
     ]);
     expect((await f.undo()).done, 1);
     expect(repo.records[topUp.id]!.type, 'expense');
+
+    // With Equity's side saved as income too, a move would put the money
+    // into Equity twice: held back, saying what to do first.
+    repo.records['equity_UJV0000009'] = MoveRecord(
+      id: 'equity_UJV0000009',
+      type: 'income',
+      category: 'uncategorized_income',
+      amount: 2000,
+      date: day,
+      accountId: 'equity',
+      account: 'bank',
+    );
+    final held = await f.preview();
+    expect(held.changes, isEmpty);
+    expect(
+      held.skipped.keys.single,
+      'Also saved as Equity income: delete that one first',
+    );
   });
 
   test('a payment into someone else’s Equity account is left alone',
