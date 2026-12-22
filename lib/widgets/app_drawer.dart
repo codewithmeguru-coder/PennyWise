@@ -21,6 +21,7 @@ class AppDrawer extends StatelessWidget {
     required this.onSignOut,
     this.avatar,
     this.onOpenReport,
+    this.onOpenAverages,
   });
 
   final AppUser user;
@@ -40,6 +41,9 @@ class AppDrawer extends StatelessWidget {
 
   /// Opens Download report (PDF / CSV); null hides the item.
   final VoidCallback? onOpenReport;
+
+  /// Opens Average spending; null hides the item.
+  final VoidCallback? onOpenAverages;
   final VoidCallback onSignOut;
 
   /// Closes the drawer first, then runs [action], so the new screen or
@@ -57,61 +61,69 @@ class AppDrawer extends StatelessWidget {
         children: [
           _ProfileHeader(user: user, avatar: avatar),
           Expanded(
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              children: [
-                _DrawerItem(
-                  icon: Icons.home_rounded,
-                  label: 'Dashboard',
-                  selected: currentTab == 0,
-                  onTap: () => _closeThen(context, () => onSelectTab(0)),
-                ),
-                _DrawerItem(
-                  icon: Icons.receipt_long_rounded,
-                  label: 'Transactions',
-                  selected: currentTab == 1,
-                  onTap: () => _closeThen(context, () => onSelectTab(1)),
-                ),
-                // The Budgets tab is where the monthly report lives: income,
-                // expenses, budget used and spending by category.
-                _DrawerItem(
-                  icon: Icons.bar_chart_rounded,
-                  label: 'Reports & Budgets',
-                  selected: currentTab == 2,
-                  onTap: () => _closeThen(context, () => onSelectTab(2)),
-                ),
-                if (onOpenReport != null)
+              child: Column(
+                children: [
                   _DrawerItem(
-                    icon: Icons.file_download_outlined,
-                    label: 'Download report',
-                    onTap: () => _closeThen(context, onOpenReport!),
+                    icon: Icons.home_rounded,
+                    label: 'Dashboard',
+                    selected: currentTab == 0,
+                    onTap: () => _closeThen(context, () => onSelectTab(0)),
                   ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Divider(height: 1),
-                ),
-                _DrawerItem(
-                  icon: Icons.settings_rounded,
-                  label: 'Settings',
-                  onTap: () => _closeThen(context, onOpenSettings),
-                ),
-                ListenableBuilder(
-                  listenable: smsService,
-                  builder: (context, _) => _DrawerItem(
-                    icon: Icons.sms_rounded,
-                    label: 'Automatic Detection',
-                    trailing: _StatusPill(
-                      text: !smsService.isSupported
-                          ? 'Android'
-                          : smsService.isActive
-                              ? 'On'
-                              : 'Off',
-                      active: smsService.isActive,
+                  _DrawerItem(
+                    icon: Icons.receipt_long_rounded,
+                    label: 'Transactions',
+                    selected: currentTab == 1,
+                    onTap: () => _closeThen(context, () => onSelectTab(1)),
+                  ),
+                  // The Budgets tab is where the monthly report lives: income,
+                  // expenses, budget used and spending by category.
+                  _DrawerItem(
+                    icon: Icons.bar_chart_rounded,
+                    label: 'Reports & Budgets',
+                    selected: currentTab == 2,
+                    onTap: () => _closeThen(context, () => onSelectTab(2)),
+                  ),
+                  if (onOpenAverages != null)
+                    _DrawerItem(
+                      icon: Icons.calculate_outlined,
+                      label: 'Average spending',
+                      onTap: () => _closeThen(context, onOpenAverages!),
                     ),
+                  if (onOpenReport != null)
+                    _DrawerItem(
+                      icon: Icons.file_download_outlined,
+                      label: 'Download report',
+                      onTap: () => _closeThen(context, onOpenReport!),
+                    ),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 8),
+                    child: Divider(height: 1),
+                  ),
+                  _DrawerItem(
+                    icon: Icons.settings_rounded,
+                    label: 'Settings',
                     onTap: () => _closeThen(context, onOpenSettings),
                   ),
-                ),
-              ],
+                  ListenableBuilder(
+                    listenable: smsService,
+                    builder: (context, _) => _DrawerItem(
+                      icon: Icons.sms_rounded,
+                      label: 'Automatic Detection',
+                      trailing: _StatusPill(
+                        text: !smsService.isSupported
+                            ? 'Android'
+                            : smsService.isActive
+                                ? 'On'
+                                : 'Off',
+                        active: smsService.isActive,
+                      ),
+                      onTap: () => _closeThen(context, onOpenSettings),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           const Divider(height: 1),
