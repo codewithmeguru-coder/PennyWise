@@ -37,6 +37,7 @@ import '../widgets/app_drawer.dart';
 import '../widgets/user_avatar.dart';
 import 'accounts_screen.dart';
 import 'add_transaction_screen.dart';
+import 'average_spending_screen.dart';
 import 'budgets_screen.dart';
 import 'dashboard_screen.dart';
 import 'needs_review_screen.dart';
@@ -252,6 +253,13 @@ class _HomeShellState extends State<HomeShell> {
   void _openTrends() {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => TrendsScreen(store: widget.store, month: _month),
+    ));
+  }
+
+  /// Average spending per day, week and month over a chosen period.
+  void _openAverages() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AverageSpendingScreen(store: widget.store),
     ));
   }
 
@@ -723,6 +731,7 @@ class _HomeShellState extends State<HomeShell> {
         onOpenSettings: _openSettings,
         onSignOut: _confirmSignOut,
         avatar: widget.avatar,
+        onOpenAverages: _openAverages,
         onOpenReport: _openReport,
       ),
       // IndexedStack keeps each tab's state (scroll position, filter).

@@ -40,6 +40,7 @@ void main() {
       'Dashboard',
       'Transactions',
       'Reports & Budgets',
+      'Average spending',
       'Download report',
       'Settings',
       'Automatic Detection',
